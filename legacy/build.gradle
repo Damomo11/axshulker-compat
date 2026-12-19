@@ -1,0 +1,41 @@
+apply plugin: 'net.fabricmc.fabric-loom-remap'
+
+version = rootProject.version
+
+dependencies {
+    minecraft "com.mojang:minecraft:${legacy_minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+}
+
+// Compile the same hooks with 1.21.11 mappings. Only the relocated classes
+// from remapJar are included in the root jar, so both paths share one config.
+def generateLegacy = tasks.register('generateLegacy', Sync) {
+    from rootProject.file('src/main/java')
+    into layout.buildDirectory.dir('generated/legacy')
+    exclude '**/StackBridgeMixinPlugin.java'
+    filteringCharset = 'UTF-8'
+    filter { line ->
+        line.replace('com.momo.stackbridge.mixin.', 'com.momo.stackbridge.mixin.legacy.')
+            .replace('com.momo.stackbridge.identity', 'com.momo.stackbridge.identity.legacy')
+            .replace('com.momo.stackbridge.integration', 'com.momo.stackbridge.integration.legacy')
+            // remap=false leaves the descriptor in @At untouched.
+            .replace('Lnet/minecraft/world/item/ItemStack;', 'Lnet/minecraft/class_1799;')
+    }
+}
+
+sourceSets.main.java.srcDir(generateLegacy)
+processResources {
+    from(rootProject.file('src/main/resources')) {
+        include 'fabric.mod.json'
+        expand version: project.version
+    }
+}
+
+configurations { bridge }
+artifacts { bridge tasks.named('remapJar') }

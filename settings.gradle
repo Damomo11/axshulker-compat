@@ -14,3 +14,4 @@ plugins {
 }
 
 rootProject.name = "axshulker-compat"
+include 'legacy'

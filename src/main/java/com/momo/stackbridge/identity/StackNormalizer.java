@@ -100,7 +100,8 @@ public final class StackNormalizer {
 
     public static boolean isIgnoredComponent(DataComponentType<?> type) {
         Identifier id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
-        return id != null && BridgeConfig.current().ignoredComponents().contains(id);
+        BridgeConfig config = BridgeConfig.current();
+        return config.enabled() && id != null && config.ignoredComponents().contains(id.toString());
     }
 
     public static boolean isShulkerBox(ItemStack stack) {

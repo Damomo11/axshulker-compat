@@ -8,19 +8,18 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.resources.Identifier;
 
 import com.momo.stackbridge.AxShulkerCompat;
 
 public final class BridgeConfig {
     private static final String FILE_NAME = "ignored-components.txt";
-    private static final Identifier CUSTOM_DATA = Identifier.fromNamespaceAndPath("minecraft", "custom_data");
+    private static final String CUSTOM_DATA = "minecraft:custom_data";
     private static volatile BridgeConfig instance = new BridgeConfig(true, Set.of(CUSTOM_DATA));
 
     private final boolean enabled;
-    private final Set<Identifier> ignoredComponents;
+    private final Set<String> ignoredComponents;
 
-    public BridgeConfig(boolean enabled, Set<Identifier> ignoredComponents) {
+    public BridgeConfig(boolean enabled, Set<String> ignoredComponents) {
         this.enabled = enabled;
         this.ignoredComponents = Set.copyOf(ignoredComponents);
     }
@@ -29,7 +28,7 @@ public final class BridgeConfig {
         return enabled;
     }
 
-    public Set<Identifier> ignoredComponents() {
+    public Set<String> ignoredComponents() {
         return ignoredComponents;
     }
 
@@ -64,7 +63,7 @@ public final class BridgeConfig {
 
     private static BridgeConfig parse(Path file) throws IOException {
         boolean enabled = true;
-        Set<Identifier> ignored = new LinkedHashSet<>();
+        Set<String> ignored = new LinkedHashSet<>();
         ignored.add(CUSTOM_DATA);
 
         for (String rawLine : Files.readAllLines(file, StandardCharsets.UTF_8)) {
@@ -76,10 +75,8 @@ public final class BridgeConfig {
                 enabled = false;
                 continue;
             }
-            Identifier id = Identifier.tryParse(line);
-            if (id != null) {
-                ignored.add(id);
-            }
+            // Only valid, registered component IDs can match during lookup.
+            ignored.add(line.contains(":") ? line : "minecraft:" + line);
         }
 
         return new BridgeConfig(enabled, ignored);

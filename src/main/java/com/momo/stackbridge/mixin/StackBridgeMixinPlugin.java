@@ -1,5 +1,6 @@
 package com.momo.stackbridge.mixin;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -21,16 +22,6 @@ public final class StackBridgeMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.contains(".itemscroller.")) {
-            return FabricLoader.getInstance().isModLoaded("itemscroller");
-        }
-        if (mixinClassName.contains(".ipn.")) {
-            return FabricLoader.getInstance().isModLoaded("inventoryprofilesnext")
-                || FabricLoader.getInstance().isModLoaded("ipn");
-        }
-        if (mixinClassName.contains(".tweakeroo.")) {
-            return FabricLoader.getInstance().isModLoaded("tweakeroo");
-        }
         return true;
     }
 
@@ -40,7 +31,21 @@ public final class StackBridgeMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public List<String> getMixins() {
-        return null;
+        FabricLoader loader = FabricLoader.getInstance();
+        String version = loader.getModContainer("minecraft").orElseThrow()
+            .getMetadata().getVersion().getFriendlyString();
+        String prefix = version.equals("1.21.11") ? "legacy." : "";
+        List<String> mixins = new ArrayList<>();
+        if (loader.isModLoaded("itemscroller")) {
+            mixins.add(prefix + "itemscroller.InventoryUtilsMixin");
+        }
+        if (loader.isModLoaded("inventoryprofilesnext") || loader.isModLoaded("ipn")) {
+            mixins.add(prefix + "ipn.ItemTypeMixin");
+        }
+        if (loader.isModLoaded("tweakeroo")) {
+            mixins.add(prefix + "tweakeroo.InventoryUtilsMixin");
+        }
+        return mixins;
     }
 
     @Override

@@ -1,3 +1,5 @@
+import java.nio.ByteBuffer
+
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
@@ -12,25 +14,16 @@ base {
 
 repositories {
 	mavenCentral()
-	maven {
-		url = "https://masa.dy.fi/maven/sakura-ryoko"
-		content {
-			includeGroupAndSubgroups("fi.dy.masa")
-		}
-	}
-	maven {
-		url = "https://maven.fallenbreath.me/releases"
-		content {
-			includeGroupAndSubgroups("me.fallenbreath")
-		}
-	}
+}
+
+configurations {
+	legacyBridge { transitive = false }
 }
 
 dependencies {
+	legacyBridge project(path: ':legacy', configuration: 'bridge')
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-	compileOnly "fi.dy.masa.malilib:malilib-fabric-${project.minecraft_version}:${project.malilib_version}"
 }
 
 processResources {
@@ -42,7 +35,7 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = 21
 }
 
 java {
@@ -50,17 +43,56 @@ java {
 		languageVersion = JavaLanguageVersion.of(25)
 	}
 	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
 }
 
 jar {
+	dependsOn configurations.legacyBridge
+	from({ zipTree(configurations.legacyBridge.singleFile) }) {
+		include 'com/momo/stackbridge/**/legacy/**/*.class'
+	}
 	inputs.property "archivesName", project.base.archivesName
 
 	from("LICENSE") {
 		rename { "${it}_${inputs.properties.archivesName}" }
 	}
 }
+
+def verifyUniversalJar = tasks.register('verifyUniversalJar') {
+	group = 'verification'
+	def artifact = tasks.named('jar', Jar).flatMap { it.archiveFile }
+	inputs.file(artifact)
+	doLast {
+		new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { zip ->
+			def readClass = { name ->
+				def entry = zip.getEntry("com/momo/stackbridge/${name}.class")
+				if (!entry) throw new GradleException("Missing class: $name")
+				def bytes = zip.getInputStream(entry).bytes
+				if (ByteBuffer.wrap(bytes).getShort(6) != 65) {
+					throw new GradleException("Expected Java 21 bytecode: $name")
+				}
+				new String(bytes, 'ISO-8859-1')
+			}
+			readClass('AxShulkerCompat')
+			readClass('config/BridgeConfig')
+			readClass('mixin/StackBridgeMixinPlugin')
+			['': 'net/minecraft/world/item/ItemStack', 'legacy/': 'net/minecraft/class_1799'].each { prefix, stack ->
+				readClass("mixin/${prefix}ipn/ItemTypeMixin")
+				readClass("integration/${prefix}ItemTypeBridgeAccess")
+				def normalizer = readClass("identity/${prefix}StackNormalizer")
+				def scroller = readClass("mixin/${prefix}itemscroller/InventoryUtilsMixin")
+				def restock = readClass("mixin/${prefix}tweakeroo/InventoryUtilsMixin")
+				if (!normalizer.contains(stack) || !scroller.contains(stack) ||
+						!restock.contains("areStacksEqualIgnoreDurability(L${stack};L${stack};)Z")) {
+					throw new GradleException("Incorrect Minecraft mapping for $stack")
+				}
+			}
+		}
+	}
+}
+
+check.dependsOn verifyUniversalJar
 
 publishing {
 	publications {
